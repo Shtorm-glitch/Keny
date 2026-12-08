@@ -139,7 +139,8 @@ func (r *SFURelay) RemoveSharingDataChannel() {
 
 func (r *SFURelay) Init(iceServers []webrtc.ICEServer) error {
 	config := webrtc.Configuration{ICEServers: iceServers}
-	pubPC, err := NewPeerConnection(config)
+	keyframeRequests := NewKeyframeRequestInterceptor()
+	pubPC, err := NewPeerConnection(config, keyframeRequests)
 	if err != nil {
 		return err
 	}
@@ -167,6 +168,8 @@ func (r *SFURelay) Init(iceServers []webrtc.ICEServer) error {
 			if r.tun == nil {
 				r.logger.Debug("[relay] starting VP8 publish tunnel on pub PC connected")
 				r.tun = rtc.NewVP8DataTunnel(r.sampleTrack, r.obf, r.logger)
+				keyframeRequests.SetHandler(r.tun.RequestKeyframe)
+				r.tun.RequestKeyframe()
 				r.tun.Start(0, 0)
 				r.tunFired = false
 				r.mt = rtc.NewMultiTrackTunnel([]*rtc.VP8DataTunnel{r.tun})

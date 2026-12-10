@@ -361,66 +361,10 @@ func (r *SFURelay) Close() {
 }
 
 func (r *SFURelay) readTrack(track *webrtc.TrackRemote) {
-	if track.Codec().MimeType != webrtc.MimeTypeVP8 {
-		buf := make([]byte, common.UDPBufSize)
-		for {
-			if _, _, err := track.Read(buf); err != nil {
-				return
-			}
-		}
-	}
-	var vp8Pkt codecs.VP8Packet
-	var pkt rtp.Packet
-	var frameBuf []byte
-	var lastSeq uint16
-	var haveLastSeq bool
-	frameValid := false
-	var recvCount int
-	bufSz := r.readBufSize
-	if bufSz <= 0 {
-		bufSz = common.RTPBufSize
-	}
-	buf := make([]byte, bufSz)
-	for {
-		n, _, err := track.Read(buf)
-		if err != nil {
-			return
-		}
-		if pkt.Unmarshal(buf[:n]) != nil {
-			continue
-		}
-		if haveLastSeq && pkt.SequenceNumber != lastSeq+1 {
-			frameValid = false
-			frameBuf = frameBuf[:0]
-		}
-		lastSeq = pkt.SequenceNumber
-		haveLastSeq = true
-		vp8Payload, err := vp8Pkt.Unmarshal(pkt.Payload)
-		if err != nil {
-			frameValid = false
-			frameBuf = frameBuf[:0]
-			continue
-		}
-		if vp8Pkt.S == 1 {
-			frameBuf = frameBuf[:0]
-			frameValid = true
-		}
-		if !frameValid {
-			continue
-		}
-		frameBuf = append(frameBuf, vp8Payload...)
-		if !pkt.Marker {
-			continue
-		}
-		recvCount++
-		if recvCount <= 3 || recvCount%200 == 0 {
-			r.logger.Debug(fmt.Sprintf("[video] recv vp8 frame #%d %d bytes", recvCount, len(frameBuf)))
-		}
-		res := r.obf.Decode(frameBuf)
-		frameBuf = frameBuf[:0]
-		frameValid = false
+	common.ReadOrderedTrackWithBuffer(track, func(frame []byte) {
+		res := r.obf.Decode(frame)
 		if !res.HasFrame || res.SelfEcho {
-			continue
+			return
 		}
 		if res.PeerRestart {
 			r.logger.Info(fmt.Sprintf("[video] peer restart detected, new epoch=0x%08x", res.PeerEpoch))
@@ -430,10 +374,10 @@ func (r *SFURelay) readTrack(track *webrtc.TrackRemote) {
 			}
 		}
 		if res.Keepalive || len(res.Payload) == 0 {
-			continue
+			return
 		}
 		if r.tun != nil && r.tun.OnData != nil {
 			r.tun.OnData(res.Payload)
 		}
-	}
+	}, r.logger, "telemost-creator", r.readBufSize)
 }

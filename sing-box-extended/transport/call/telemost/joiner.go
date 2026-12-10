@@ -466,7 +466,7 @@ func (j *TelemostJoiner) initPC() {
 	})
 	subPC.OnTrack(func(track *webrtc.TrackRemote, receiver *webrtc.RTPReceiver) {
 		j.logger.Debug(fmt.Sprintf("telemost-joiner: sub remote track: %s", track.Codec().MimeType))
-		go j.ReadTrackFn(track, func(frame []byte) {
+		go common.ReadOrderedTrack(track, func(frame []byte) {
 			if j.vp8tunnel != nil {
 				j.vp8tunnel.HandleFrame(frame)
 			}

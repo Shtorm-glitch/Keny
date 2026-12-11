@@ -8,6 +8,7 @@ import (
 	"github.com/sagernet/sing-box/adapter"
 	"github.com/sagernet/sing-box/transport/call/common"
 	"github.com/sagernet/sing-box/transport/call/tunnel"
+	"github.com/sagernet/sing-box/transport/call/tunnel/rtc"
 	"github.com/sagernet/sing/common/logger"
 	N "github.com/sagernet/sing/common/network"
 )
@@ -152,7 +153,7 @@ func ConnectJoiner(ctx context.Context, joinLink, displayName string, readBuf in
 	go joiner.RunWithParams(params)
 	select {
 	case tun := <-tunCh:
-		rb := tunnel.NewRelayBridge(tun, "joiner", readBuf, dialer, logger)
+		rb := tunnel.NewRelayBridge(tun, "joiner", telemostBridgeReadBuffer(tun, readBuf), dialer, logger)
 		rb.SetOnConfigAck(joiner.MarkConfigAcked)
 		rb.MarkReady()
 		bridgeMu.Lock()
@@ -185,4 +186,16 @@ func CreateConferenceForTest(dialer N.Dialer, cookieStr string) (string, error) 
 		return "", err
 	}
 	return connInfo.ConferenceURI, nil
+}
+
+// telemostBridgeReadBuffer keeps raw VP8 frames within the packet budget.
+// Reliable KCP messages can span multiple segments.
+func telemostBridgeReadBuffer(tun tunnel.DataTunnel, readBuf int) int {
+	if readBuf <= 0 {
+		readBuf = common.DCBufSize
+	}
+	if _, ok := tun.(*rtc.MultiTrackKCPTunnel); ok {
+		return readBuf
+	}
+	return min(readBuf, 1114)
 }

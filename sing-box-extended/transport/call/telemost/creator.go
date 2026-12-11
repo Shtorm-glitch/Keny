@@ -759,7 +759,8 @@ func (b *Bridge) initRelay() error {
 		if b.activeBridge != nil {
 			b.activeBridge.SwapTunnel(tun)
 		} else {
-			b.activeBridge = tunnel.NewRelayBridge(tun, "creator", common.VP8BufSize, b.dialer, b.logger)
+			bridgeReadBuf := telemostBridgeReadBuffer(tun, b.readBuf)
+			b.activeBridge = tunnel.NewRelayBridge(tun, "creator", bridgeReadBuf, b.dialer, b.logger)
 		}
 		b.activeBridge.MarkReady()
 		b.activeBridge.SetOnPeerConfig(func(fps, batch, trackCount int) {
